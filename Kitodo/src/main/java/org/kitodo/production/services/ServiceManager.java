@@ -59,6 +59,7 @@ import org.kitodo.production.services.security.SessionService;
 import org.kitodo.production.services.validation.FileStructureValidationService;
 import org.kitodo.production.services.validation.LongTermPreservationValidationService;
 import org.kitodo.production.services.validation.MetadataValidationService;
+import org.kitodo.production.services.workflow.TaskActionService;
 
 public class ServiceManager {
     private static final Logger logger = LogManager.getLogger(ServiceManager.class);
@@ -102,6 +103,7 @@ public class ServiceManager {
     private static SearchFieldService searchFieldService;
     private static SecurityAccessService securityAccessService;
     private static SessionService sessionService;
+    private static TaskActionService taskActionService;
     private static TaskService taskService;
     private static TemplateService templateService;
     private static UserService userService;
@@ -419,6 +421,13 @@ public class ServiceManager {
         if (Objects.isNull(mappingFileService)) {
             logServiceInitialization();
             mappingFileService = MappingFileService.getInstance();
+        }
+    }
+
+    private static void initializeTaskActionService() {
+        if (Objects.isNull(taskActionService)) {
+            logServiceInitialization();
+            taskActionService = TaskActionService.getInstance();
         }
     }
 
@@ -928,6 +937,17 @@ public class ServiceManager {
         initializeMappingFileService();
         logServiceDelivery();
         return mappingFileService;
+    }
+
+    /**
+     * Get taskActionService.
+     *
+     * @return value of taskActionService
+     */
+    public static TaskActionService getTaskActionService() {
+        initializeTaskActionService();
+        logServiceDelivery();
+        return taskActionService;
     }
 
     private static void logServiceInitialization() {
