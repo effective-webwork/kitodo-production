@@ -608,6 +608,11 @@ public enum ParameterCore implements ParameterInterface {
     TASK_CUSTOM_COLUMNS(new Parameter<>("taskProcessPropertyColumns")),
 
     /*
+     * REST interface
+     */
+    REST_KITODO_SCRIPT_ALLOW(new Parameter<UndefinedParameter>("rest.kitodoScript.allow")),
+
+    /*
      * ActiveMQ web services
      */
 

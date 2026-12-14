@@ -51,6 +51,7 @@ import org.kitodo.data.database.beans.User;
 import org.kitodo.data.database.enums.TaskStatus;
 import org.kitodo.data.database.exceptions.DAOException;
 import org.kitodo.exceptions.FileStructureValidationException;
+import org.kitodo.exceptions.KitodoScriptNotAllowedException;
 import org.kitodo.production.helper.metadata.legacytypeimplementations.LegacyMetsModsDigitalDocumentHelper;
 import org.kitodo.production.helper.tasks.EmptyTask;
 import org.kitodo.production.helper.tasks.TaskManager;
@@ -1163,5 +1164,25 @@ public class KitodoScriptServiceIT {
 
         // Trying to load process with malformed XML file still results in SAXParseException
         assertThrows(SAXParseException.class, () -> ServiceManager.getMetsService().loadWorkpiece(thirdProcessUri));
+    }
+
+    @Test
+    public void shouldCheckWhetherCommandIsAllowed() {
+        String[] allowedCommands = {"createFolders", "searchForMedia"};
+        KitodoScriptService kitodoScriptService = ServiceManager.getKitodoScriptService();
+        // Checking for an allowed command should not throw an exception
+        assertDoesNotThrow(() -> kitodoScriptService.checkCommandAllowed("action:searchForMedia 1",
+                allowedCommands));
+        // Checking for a command that is not explicitly allowed should throw a KitodoScriptNotAllowedException
+        assertThrows(KitodoScriptNotAllowedException.class, () -> kitodoScriptService.checkCommandAllowed("action:export 1",
+                allowedCommands));
+        // Checking against empty list of allowed commands should only result in KitodoScriptNotAllowedExceptions
+        assertThrows(KitodoScriptNotAllowedException.class, () -> kitodoScriptService.checkCommandAllowed("action:searchForMedia 1",
+                new String[]{}));
+        // Checking against command that is not prefixed with 'action:' should result in an KitodoScriptNotAllowedExceptions
+        // The 'action:' prefix is not validated: the first 7 characters are always cut off, so "searchForMedia 1" is
+        // checked as "orMedia", which is not in the list of allowed commands and therefore results in an exception
+        assertThrows(KitodoScriptNotAllowedException.class, () -> kitodoScriptService.checkCommandAllowed("searchForMedia 1",
+                allowedCommands));
     }
 }

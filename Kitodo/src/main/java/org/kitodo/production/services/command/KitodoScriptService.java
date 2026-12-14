@@ -24,6 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+import org.apache.commons.lang3.ArrayUtils;
 import org.apache.commons.text.StringTokenizer;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;
@@ -40,6 +41,7 @@ import org.kitodo.exceptions.CommandException;
 import org.kitodo.exceptions.FileStructureValidationException;
 import org.kitodo.exceptions.InvalidImagesException;
 import org.kitodo.exceptions.KitodoScriptExecutionException;
+import org.kitodo.exceptions.KitodoScriptNotAllowedException;
 import org.kitodo.exceptions.MediaNotFoundException;
 import org.kitodo.export.ExportDms;
 import org.kitodo.production.enums.GenerationMode;
@@ -92,6 +94,22 @@ public class KitodoScriptService {
      * Private constructor. Use {@link #getInstance()} to get the instance.
      */
     private KitodoScriptService() {
+    }
+
+    /**
+     * Check whether script name in given Kitodo Script command is contained in list of allowed scripts or not.
+     * Throws 'KitodoScriptNotAllowedException' if script execution is not contained in the given list of allowed scripts.
+     *
+     * @param command call to Kitodo Script
+     * @param allowedScripts list of allowed script commands
+     * @throws KitodoScriptNotAllowedException if given script is not allowed
+     */
+    public void checkCommandAllowed(String command, String[] allowedScripts) throws KitodoScriptNotAllowedException {
+        int space = command.indexOf(' ');
+        if (!ArrayUtils.contains(allowedScripts, command.substring(7, space >= 0 ? space : command.length()))) {
+            throw new KitodoScriptNotAllowedException((space >= 0 ? command.substring(0, space) : command)
+                    + " is not allowed");
+        }
     }
 
     /**

@@ -18,13 +18,13 @@ import java.util.List;
 
 import jakarta.jms.JMSException;
 
-import org.apache.commons.lang3.ArrayUtils;
 import org.kitodo.config.ConfigCore;
 import org.kitodo.config.enums.ParameterCore;
 import org.kitodo.data.database.beans.Process;
 import org.kitodo.data.database.exceptions.DAOException;
 import org.kitodo.exceptions.FileStructureValidationException;
 import org.kitodo.exceptions.InvalidImagesException;
+import org.kitodo.exceptions.KitodoScriptNotAllowedException;
 import org.kitodo.exceptions.MediaNotFoundException;
 import org.kitodo.exceptions.ProcessorException;
 import org.kitodo.production.services.ServiceManager;
@@ -53,10 +53,10 @@ public class KitodoScriptProcessor extends ActiveMQProcessor {
             ParameterCore.ACTIVE_MQ_KITODO_SCRIPT_ALLOW);
         try {
             String script = ticket.getMandatoryString("script");
-            int space = script.indexOf(' ');
-            if (!ArrayUtils.contains(allowedCommands, script.substring(7, space >= 0 ? space : script.length()))) {
-                throw new IllegalArgumentException((space >= 0 ? script.substring(0, space) : script)
-                        + " is not allowed");
+            try {
+                ServiceManager.getKitodoScriptService().checkCommandAllowed(script, allowedCommands);
+            } catch (KitodoScriptNotAllowedException e) {
+                throw new IllegalArgumentException(e.getMessage());
             }
             Collection<Integer> processIds = ticket.getCollectionOfInteger("processes");
             List<Process> processes = new ArrayList<>(processIds.size());
