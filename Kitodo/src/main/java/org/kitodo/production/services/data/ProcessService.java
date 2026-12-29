@@ -519,9 +519,6 @@ public class ProcessService extends BaseBeanService<Process, ProcessDAO> {
 
     /**
      * Finds all processes with the specified name.
-     * 
-     * <!-- Only used in NewspaperProcessesGenerator and only checked there on
-     * .isEmpty(), to see if a process title already exists. -->
      *
      * @param title
      *            process name to search for

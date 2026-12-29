@@ -12,12 +12,14 @@
 package org.kitodo.production.services.workflow;
 
 import java.io.IOException;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
 import org.kitodo.data.database.beans.Comment;
+import org.kitodo.data.database.beans.Process;
 import org.kitodo.data.database.beans.Task;
 import org.kitodo.data.database.beans.User;
 import org.kitodo.data.database.enums.CommentType;
@@ -235,5 +237,92 @@ public class TaskActionService {
         comment.setType(CommentType.INFO);
         comment.setCurrentTask(currentTask);
         return comment;
+    }
+
+    /**
+     * Check whether correction comment can be added to given process in its current state.
+     *
+     * @param task Task object used as 'currentTask' in correction workflow
+     * @param process Process object which is checked for fulfilling conditions for correction workflow
+     * @return whether correction comment can be added to process in current state
+     */
+    public boolean isCorrectionCommentAllowed(Task task, Process process) {
+        return !getPreviousTasksForProblemReporting(process).isEmpty()
+                && !isConcurrentTaskInWork(task, process)
+                && !isCorrectionWorkflow(process);
+    }
+
+    /**
+     * Check whether a correction workflow can be triggered from the given task "currentTask" with the task ID "correctionTaskId".
+     * Note: to avoid disrupting installations that rely on ActiveMQ to manage workflow tasks, these additional checks
+     * are currently only used in the new REST interface. They should be integrated into ActiveMQ interactions in the future
+     * since they do represent relevant checks and to ensure REST and ActiveMQ interfaces behave identical.
+     *
+     * @param currentTask task from which the correction workflow should be triggered
+     * @param correctionTaskId ID of task which should be set as correction task in correction workflow; can be null
+     * @throws TaskActionException when either the current task is in work by a user different from the current user,
+     *                             or when a parallel task is in work by a different user
+     *                             or the given correctionTaskId does not match a previous task in the workflow of the
+     *                             corresponding process that could be set as correction task
+     * @throws DAOException when loading the potential correction task by ID from database fails
+     */
+    public void checkCorrectionWorkflowAllowed(Task currentTask, Integer correctionTaskId) throws TaskActionException, DAOException {
+        User currentUser = ServiceManager.getUserService().getCurrentUser();
+        User processingUser = currentTask.getProcessingUser();
+        if (Objects.nonNull(processingUser) && !processingUser.getId().equals(currentUser.getId())) {
+            throw new TaskActionException("Task is in work by another user.");
+        }
+        if (Objects.nonNull(correctionTaskId)) {
+            Task correctionTask = taskService.getById(correctionTaskId);
+            Process process = currentTask.getProcess();
+            if (isConcurrentTaskInWork(currentTask, process)) {
+                throw new TaskActionException("Unable to report problem because task or concurrent task is in work by other user.");
+            }
+            if (!getPreviousTasksForProblemReporting(process).contains(correctionTask)) {
+                throw new TaskActionException("Unable to report problem because given task is not applicable as correction "
+                        + "task in current process.");
+            }
+        }
+    }
+
+    /**
+     * Check whether there are concurrent tasks in work or not.
+     *
+     * @param task Task for which concurrent tasks are searched
+     * @param process Process whose tasks are checked
+     * @return whether there are concurrent tasks in work or not
+     */
+    public boolean isConcurrentTaskInWork(Task task, Process process) {
+        return !TaskService.getTasksInWorkByOtherUsers(
+                TaskService.getConcurrentTasksOpenOrInWork(process, task)).isEmpty();
+    }
+
+    /**
+     * Retrieve and return list of previous tasks in given workflow that are applicable for being set as correction task
+     * in a correction workflow.
+     *
+     * @param process Process which is checked for previous tasks that can be selected as corrections tasks
+     * @return list of tasks that are applicable for being set as correction task
+     */
+    public List<Task> getPreviousTasksForProblemReporting(Process process) {
+        List<Task> currentTaskOptions = TaskService.getCurrentTaskOptions(process);
+        if (currentTaskOptions.isEmpty()) {
+            return Collections.emptyList();
+        } else {
+            return ServiceManager.getTaskService().getPreviousTasksForProblemReporting(
+                    currentTaskOptions.getFirst().getOrdering(),
+                    process.getId());
+        }
+    }
+
+    /**
+     * Check and return whether 'correction' flag is set to true for any task of the given process,
+     * e.g. if process is currently in a correction workflow.
+     *
+     * @param process Process to check for correction workflow
+     * @return whether process is in correction workflow or not
+     */
+    public boolean isCorrectionWorkflow(Process process) {
+        return TaskService.isCorrectionWorkflow(process);
     }
 }

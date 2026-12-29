@@ -248,18 +248,7 @@ public class CommentForm extends BaseForm {
      * Correction message to previous Tasks.
      */
     public List<Task> getPreviousStepsForProblemReporting() {
-        List<Task> currentTaskOptions = getCurrentTaskOptions();
-        if (currentTaskOptions.isEmpty()) {
-            return Collections.emptyList();
-        } else {
-            return ServiceManager.getTaskService().getPreviousTasksForProblemReporting(
-                    currentTaskOptions.getFirst().getOrdering(),
-                    this.process.getId());
-        }
-    }
-
-    public int getSizeOfPreviousStepsForProblemReporting() {
-        return getPreviousStepsForProblemReporting().size();
+        return ServiceManager.getTaskActionService().getPreviousTasksForProblemReporting(this.process);
     }
 
     /**
@@ -339,33 +328,14 @@ public class CommentForm extends BaseForm {
      * Set default comment.
      */
     public void newComment(Boolean isCorrectionComment) {
-        if (getSizeOfPreviousStepsForProblemReporting() > 0) {
-            setCorrectionTaskId(getPreviousStepsForProblemReporting().getFirst().getId().toString());
-        } else {
+        List<Task> previousTasks = getPreviousStepsForProblemReporting();
+        if (previousTasks.isEmpty()) {
             setCorrectionTaskId("");
+        } else {
+            setCorrectionTaskId(previousTasks.getFirst().getId().toString());
         }
         setCommentMessage("");
         setCorrectionComment(isCorrectionComment);
-    }
-
-    /**
-     * Check whether there are concurrent tasks in work or not.
-     *
-     * @return whether there are concurrent tasks in work or not
-     */
-    public boolean isConcurrentTaskInWork() {
-        return !TaskService.getTasksInWorkByOtherUsers(
-                TaskService.getConcurrentTasksOpenOrInWork(this.process, this.currentTask)).isEmpty();
-    }
-
-    /**
-     * Check and return whether 'correction' flag is set to true for any task of the current process,
-     * e.g. if process is currently in a correction workflow.
-     *
-     * @return whether process is in correction workflow or not
-     */
-    public boolean isCorrectionWorkflow() {
-        return TaskService.isCorrectionWorkflow(this.process);
     }
 
     /**
@@ -438,7 +408,7 @@ public class CommentForm extends BaseForm {
      * @return link text for 'Close task' link on task details page
      */
     public String getTaskCloseLinkText() {
-        if (isCorrectionWorkflow()) {
+        if (ServiceManager.getTaskActionService().isCorrectionWorkflow(this.process)) {
             return Helper.getTranslation("closeTask") + " (" + Helper.getTranslation("correctionWorkflow")
                     + ")";
         } else {
@@ -450,6 +420,6 @@ public class CommentForm extends BaseForm {
      * Returns true if a correction comment is allowed to be added.
      */
     public boolean isCorrectionCommentAllowed() {
-        return getSizeOfPreviousStepsForProblemReporting() > 0 && !isConcurrentTaskInWork() && !isCorrectionWorkflow();
+        return ServiceManager.getTaskActionService().isCorrectionCommentAllowed(this.currentTask, this.process);
     }
 }

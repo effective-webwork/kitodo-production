@@ -11,10 +11,15 @@
 
 package org.kitodo.production.services.workflow;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.util.Collection;
+import java.util.List;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,14 +27,14 @@ import org.junit.jupiter.api.Test;
 import org.kitodo.MockDatabase;
 import org.kitodo.SecurityTestUtils;
 import org.kitodo.data.database.beans.Comment;
+import org.kitodo.data.database.beans.Process;
 import org.kitodo.data.database.beans.Task;
+import org.kitodo.data.database.beans.User;
 import org.kitodo.data.database.enums.CommentType;
 import org.kitodo.data.database.enums.TaskStatus;
 import org.kitodo.data.database.exceptions.DAOException;
 import org.kitodo.exceptions.TaskActionException;
 import org.kitodo.production.services.ServiceManager;
-
-import java.util.List;
 
 public class TaskActionServiceIT {
 
@@ -250,5 +255,88 @@ public class TaskActionServiceIT {
         Comment firstComment = comments.getFirst();
         assertEquals(TEST_COMMENT, firstComment.getMessage(), "Wrong comment after closing task with a comment");
         assertEquals(CommentType.INFO, firstComment.getType(), "Wrong comment type after closing task with a comment");
+    }
+
+    /**
+     * Verifies various constellations where checking whether a correction workflow can be triggered for a given current task and
+     * correction task ID should either fail (i.e. throw a TaskActionException) or succeed (i.e. throw no exception).
+     * See comments in code for individual cases.
+     *
+     * @throws Exception when loading or saving test data fails
+     */
+    @Test
+    public void shouldCheckCorrectionWorkflowAllowed() throws Exception {
+        // Correction workflow should be allowed for task 8 in work by current user with id 2 and without correction task id
+        assertDoesNotThrow(() -> ServiceManager.getTaskActionService().checkCorrectionWorkflowAllowed(
+                ServiceManager.getTaskService().getById(8), null));
+        // Correction workflow should be allowed for task 8 in work by current user with id 2 and with completed correction task with id 6
+        assertDoesNotThrow(() -> ServiceManager.getTaskActionService().checkCorrectionWorkflowAllowed(
+                ServiceManager.getTaskService().getById(8), 6));
+        // Correction workflow should be allowed for task 8 if it does not have a processing user blocking it
+        Task task = ServiceManager.getTaskService().getById(8);
+        task.setProcessingUser(null);
+        ServiceManager.getTaskService().save(task);
+        assertDoesNotThrow(() -> ServiceManager.getTaskActionService().checkCorrectionWorkflowAllowed(task, null));
+        // Correction workflow should NOT be allowed if it is being blocked by different user with ID 1, with or without correction task id
+        task.setProcessingUser(ServiceManager.getUserService().getById(1));
+        ServiceManager.getTaskService().save(task);
+        assertThrows(TaskActionException.class, () -> ServiceManager.getTaskActionService().checkCorrectionWorkflowAllowed(task, 6));
+        assertThrows(TaskActionException.class, () -> ServiceManager.getTaskActionService().checkCorrectionWorkflowAllowed(task, null));
+        // Correction workflow should NOT be allowed if correction task is not before current task
+        task.setProcessingUser(ServiceManager.getUserService().getById(2));
+        ServiceManager.getTaskService().save(task);
+        assertThrows(TaskActionException.class, () -> ServiceManager.getTaskActionService().checkCorrectionWorkflowAllowed(
+                task, 9));
+        // Correction workflow should NOT be allowed if correction task belongs to a different process
+        List<Task> secondProcessTasks = ServiceManager.getProcessService().getById(2).getTasks();
+        assertFalse(secondProcessTasks.isEmpty(), "Tasks for second process should not be empty");
+        assertThrows(TaskActionException.class, () -> ServiceManager.getTaskActionService().checkCorrectionWorkflowAllowed(
+                task, secondProcessTasks.getFirst().getId()));
+        // Correction workflow should NOT be allowed if current task has the same id as given correction task id
+        assertThrows(TaskActionException.class, () -> ServiceManager.getTaskActionService().checkCorrectionWorkflowAllowed(
+                task, task.getId()));
+        // Unknown correction task id currently results in a DAOException (to be changed to TaskActionException separately)
+        assertThrows(DAOException.class, () -> ServiceManager.getTaskActionService().checkCorrectionWorkflowAllowed(
+                task, Integer.MAX_VALUE));
+    }
+
+    /**
+     * Verifies that a correction workflow is allowed for the current task if a parallel task is in work by the same user.
+     * Also verifies that a correction workflow is not allowed if the parallel task is in work by a different user.
+     *
+     * @throws Exception when loading or saving test data fails
+     */
+    @Test
+    public void shouldCheckCorrectionWorkflowAllowedForParallelTasks() throws Exception {
+        String testTitle = "ParallelInWorkWithBlocking";
+        Collection<Process> processes = ServiceManager.getProcessService().findByTitle(testTitle);
+        assertEquals(1, processes.size(), String.format("There should be exactly one test process with the title '%s'", testTitle));
+        Process testProcess = processes.iterator().next();
+        assertNotNull(testProcess, String.format("Test process '%s' should not be null", testTitle));
+        List<Task> testProcessTasks = testProcess.getTasks();
+        assertTrue(testProcessTasks.size() >= 3, String.format("Test process '%s' should contain at least 3 tasks", testTitle));
+        Task firstTask = testProcessTasks.get(0);
+        Task secondTask = testProcessTasks.get(1);
+        Task thirdTask = testProcessTasks.get(2);
+        assertTrue(firstTask.getOrdering() < secondTask.getOrdering(),
+                String.format("First task of test process '%s' should have lower 'ordering' than second task", testTitle));
+        assertEquals(secondTask.getOrdering(), thirdTask.getOrdering(),
+                String.format("Second and third tasks of process '%s' should have the same 'ordering'", testTitle));
+        // Correction workflow should be allowed if parallel tasks are both in work by the same user, which is also the current user
+        User currentUser = ServiceManager.getUserService().getCurrentUser();
+        secondTask.setProcessingUser(currentUser);
+        ServiceManager.getTaskService().save(secondTask);
+        thirdTask.setProcessingUser(currentUser);
+        ServiceManager.getTaskService().save(thirdTask);
+        assertDoesNotThrow(() -> ServiceManager.getTaskActionService().checkCorrectionWorkflowAllowed(secondTask, firstTask.getId()));
+        // Correction workflow should NOT be allowed if parallel task of current task is in work by a different user
+        secondTask.setProcessingUser(ServiceManager.getUserService().getById(2));
+        ServiceManager.getTaskService().save(secondTask);
+        thirdTask.setProcessingUser(ServiceManager.getUserService().getById(1));
+        ServiceManager.getTaskService().save(thirdTask);
+        assertThrows(TaskActionException.class, () ->
+                ServiceManager.getTaskActionService().checkCorrectionWorkflowAllowed(secondTask, firstTask.getId()));
+        // Correction workflow should be allowed if no correction task id is given
+        assertDoesNotThrow(() -> ServiceManager.getTaskActionService().checkCorrectionWorkflowAllowed(secondTask, null));
     }
 }
