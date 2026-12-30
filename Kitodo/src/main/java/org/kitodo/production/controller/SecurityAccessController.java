@@ -1216,4 +1216,13 @@ public class SecurityAccessController {
     public boolean hasAuthorityToMoveMedia() {
         return securityAccessService.hasAuthorityToMoveMedia();
     }
+
+    /**
+     * Check if the current user has the permission to use the REST interface.
+     *
+     * @return true if the current user has the permission to use the REST interface
+     */
+    public boolean hasAuthorityToUseRestInterface() {
+        return securityAccessService.hasAuthorityToUseRestInterface();
+    }
 }

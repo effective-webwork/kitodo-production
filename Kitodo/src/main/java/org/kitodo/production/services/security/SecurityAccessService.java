@@ -1383,6 +1383,15 @@ public class SecurityAccessService extends SecurityAccess {
         return hasAuthorityForClient("moveMedia");
     }
 
+    /**
+     * Check if the current user has the permission to use the REST interface.
+     *
+     * @return true if the current user has the permission to use the REST interface
+     */
+    public boolean hasAuthorityToUseRestInterface() {
+        return hasAuthorityForClient("useRestInterface");
+    }
+
     private boolean matchesClient(Client client) {
         return Objects.nonNull(client) && Objects.equals(client.getId(), getClientId());
     }
