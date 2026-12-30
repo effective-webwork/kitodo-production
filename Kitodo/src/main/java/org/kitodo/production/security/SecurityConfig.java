@@ -149,6 +149,7 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(new RestAccessDeniedHandler()))
+                .addFilterAfter(new RestClientFilter(), AuthorizationFilter.class)
                 .authorizeHttpRequests(requests -> requests
                         .anyRequest().hasAuthority("useRestInterface_CLIENT_ANY"));
         return httpSecurity.build();

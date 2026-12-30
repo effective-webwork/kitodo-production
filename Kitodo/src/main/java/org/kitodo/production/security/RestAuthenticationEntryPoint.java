@@ -11,15 +11,15 @@
 
 package org.kitodo.production.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import java.io.IOException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.ws.rs.core.MediaType;
 
-import org.kitodo.production.interfaces.rest.dto.ErrorDTO;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.Logger;
+import org.jspecify.annotations.NonNull;
+import org.kitodo.production.interfaces.rest.RestErrorResponseWriter;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 
@@ -30,16 +30,14 @@ import org.springframework.security.web.AuthenticationEntryPoint;
  */
 public class RestAuthenticationEntryPoint implements AuthenticationEntryPoint {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
+    private static final Logger logger = LogManager.getLogger(RestAuthenticationEntryPoint.class);
 
     @Override
-    public void commence(HttpServletRequest request, HttpServletResponse response, AuthenticationException authException)
+    public void commence(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
+                         AuthenticationException authException)
             throws IOException {
-        response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        logger.warn("REST authentication failed: {}", authException.getMessage());
         response.setHeader("WWW-Authenticate", "Basic realm=\"Kitodo\"");
-        response.setContentType(MediaType.APPLICATION_JSON);
-        response.setCharacterEncoding("UTF-8");
-        OBJECT_MAPPER.writeValue(response.getOutputStream(), new ErrorDTO(HttpServletResponse.SC_UNAUTHORIZED,
-                "Unauthorized", authException.getMessage()));
+        RestErrorResponseWriter.write(response, HttpServletResponse.SC_UNAUTHORIZED, "Unauthorized", "Missing or invalid credentials.");
     }
 }

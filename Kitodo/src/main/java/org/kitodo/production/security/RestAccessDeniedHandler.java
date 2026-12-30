@@ -11,15 +11,13 @@
 
 package org.kitodo.production.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-
 import java.io.IOException;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.ws.rs.core.MediaType;
 
-import org.kitodo.production.interfaces.rest.dto.ErrorDTO;
+import org.jspecify.annotations.NonNull;
+import org.kitodo.production.interfaces.rest.RestErrorResponseWriter;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.web.access.AccessDeniedHandler;
 
@@ -31,15 +29,10 @@ import org.springframework.security.web.access.AccessDeniedHandler;
  */
 public class RestAccessDeniedHandler implements AccessDeniedHandler {
 
-    private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
-
     @Override
-    public void handle(HttpServletRequest request, HttpServletResponse response, AccessDeniedException accessDeniedException)
+    public void handle(@NonNull HttpServletRequest request, @NonNull HttpServletResponse response,
+                       AccessDeniedException accessDeniedException)
             throws IOException {
-        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
-        response.setContentType(MediaType.APPLICATION_JSON);
-        response.setCharacterEncoding("UTF-8");
-        OBJECT_MAPPER.writeValue(response.getOutputStream(), new ErrorDTO(HttpServletResponse.SC_FORBIDDEN,
-                "Forbidden", accessDeniedException.getMessage()));
+        RestErrorResponseWriter.write(response, HttpServletResponse.SC_FORBIDDEN, "Forbidden", accessDeniedException.getMessage());
     }
 }
