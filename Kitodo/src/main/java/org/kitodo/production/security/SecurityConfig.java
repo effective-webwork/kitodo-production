@@ -16,10 +16,13 @@ import java.util.Objects;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.annotation.Order;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.authentication.builders.AuthenticationManagerBuilder;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
+import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
+import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.session.SessionRegistry;
 import org.springframework.security.core.session.SessionRegistryImpl;
 import org.springframework.security.web.SecurityFilterChain;
@@ -112,14 +115,55 @@ public class SecurityConfig {
     }
 
     /**
-     * Determines which Spring Security Filter instances are invoked for the current request.
+     * Security filter chain for requests against the REST interface ({@code /api/**}). Requests are authenticated via
+     * HTTP Basic authentication on every call, without creating an HTTP session and without CSRF protection, and
+     * require the permission 'useRestInterface' for at least one client.
+     *
+     * <p>This chain must be evaluated before {@link #uiFilterChain(HttpSecurity)}, hence {@code @Order(1)}: Spring
+     * Security applies the first chain whose request matcher matches the request. The UI chain has no request matcher
+     * and therefore matches every request; if it were evaluated first, REST requests would be redirected to the login
+     * page instead of being authenticated here. Being stateless, this chain also avoids the UI chain's limit of one
+     * session per user, which would otherwise log the user out of the web interface whenever the REST interface is
+     * used.
+     *
+     * <p>CSRF protection is disabled for this chain on purpose: the REST interface is meant to be used by scripts and
+     * external systems, which cannot obtain a CSRF token, so every modifying request would be rejected. CSRF attacks
+     * require credentials that the browser sends automatically; with HTTP Basic authentication this can happen if a user
+     * has logged in to the REST interface interactively in a browser. To rule this out, all state-changing endpoints
+     * accept JSON request bodies only ({@code @Consumes(MediaType.APPLICATION_JSON)}), which cross-site forms cannot
+     * send and cross-site scripts cannot send without a CORS preflight that this application does not allow, and GET
+     * endpoints have no side effects. Token based authentication, which is planned as an addition, is not affected by
+     * CSRF at all.
+     *
+     * @param httpSecurity Spring http security instance
+     * @return the security chain
+     */
+    @Bean
+    @Order(1)
+    public SecurityFilterChain restFilterChain(HttpSecurity httpSecurity) {
+        RestAuthenticationEntryPoint entryPoint = new RestAuthenticationEntryPoint();
+        httpSecurity.securityMatcher("/api/**")
+                .csrf(AbstractHttpConfigurer::disable)
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .httpBasic(basic -> basic.authenticationEntryPoint(entryPoint))
+                .exceptionHandling(exceptions -> exceptions
+                        .authenticationEntryPoint(entryPoint)
+                        .accessDeniedHandler(new RestAccessDeniedHandler()))
+                .authorizeHttpRequests(requests -> requests
+                        .anyRequest().hasAuthority("useRestInterface_CLIENT_ANY"));
+        return httpSecurity.build();
+    }
+
+    /**
+     * Determines which Spring Security Filter instances are invoked for all requests not handled by {@link #restFilterChain(HttpSecurity)}.
      * 
      * @param http the spring http instance
      * @return the security chain
      * @throws Exception when something fails
      */
     @Bean
-    public SecurityFilterChain filterChain(HttpSecurity http) throws Exception {
+    @Order(2)
+    public SecurityFilterChain uiFilterChain(HttpSecurity http) throws Exception {
         // enable CSRF protection
         // see: https://docs.spring.io/spring-security/reference/servlet/exploits/csrf.html
         http.csrf(Customizer.withDefaults());
