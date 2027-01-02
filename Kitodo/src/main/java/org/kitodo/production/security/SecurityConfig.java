@@ -27,6 +27,7 @@ import org.springframework.security.core.session.SessionRegistry;
 import org.springframework.security.core.session.SessionRegistryImpl;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
+import org.springframework.security.web.authentication.www.BasicAuthenticationFilter;
 
 /**
  * The main security configuration class for the application. The configure
@@ -149,6 +150,7 @@ public class SecurityConfig {
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(new RestAccessDeniedHandler()))
+                .addFilterBefore(new RestEnabledFilter(), BasicAuthenticationFilter.class)
                 .addFilterAfter(new RestClientFilter(), AuthorizationFilter.class)
                 .authorizeHttpRequests(requests -> requests
                         .anyRequest().hasAuthority("useRestInterface_CLIENT_ANY"));

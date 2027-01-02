@@ -610,6 +610,8 @@ public enum ParameterCore implements ParameterInterface {
     /*
      * REST interface
      */
+    REST_ENABLED(new Parameter<>("rest.enabled", false)),
+
     REST_KITODO_SCRIPT_ALLOW(new Parameter<UndefinedParameter>("rest.kitodoScript.allow")),
 
     /*
